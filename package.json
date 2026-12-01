@@ -1,0 +1,16 @@
+{
+  "name": "devtrack-bot",
+  "version": "1.0.0",
+  "description": "Telegram bot that tracks daily LeetCode + GitHub activity, sends reminders and weekly reports",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "remind": "node src/index.js remind",
+    "remind:final": "node src/index.js remind --final",
+    "weekly": "node src/index.js weekly",
+    "snapshot": "node src/index.js snapshot",
+    "chat-id": "node src/index.js chat-id",
+    "test": "node test/smoke.js"
+  },
+  "license": "MIT"
+}
