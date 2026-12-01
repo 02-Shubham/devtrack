@@ -1,1 +1,27 @@
-{ "days": {} }
+{
+  "days": {
+    "2026-11-30": {
+      "leetcode": 0,
+      "problems": [],
+      "github": 0,
+      "commits": 0
+    },
+    "2026-12-01": {
+      "leetcode": 2,
+      "problems": [
+        {
+          "title": "Ugly Number III",
+          "slug": "ugly-number-iii",
+          "difficulty": "Medium"
+        },
+        {
+          "title": "Ugly Number",
+          "slug": "ugly-number",
+          "difficulty": "Easy"
+        }
+      ],
+      "github": 0,
+      "commits": 0
+    }
+  }
+}
