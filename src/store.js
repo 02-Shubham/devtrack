@@ -1,98 +1,124 @@
-// Daily history lives in data/history.json and is committed back to the repo by
-// the workflow. Every run re-syncs the last few days, so a delayed or skipped
-// cron run never leaves a gap.
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
-import { config } from './config.js';
-import { dayKey, dayRange, lastDays } from './time.js';
+// Key-value storage (backed by data/db.json, see run.js). One key per user (`user:<chatId>`) plus an index of all user IDs.
+import { local, dayRange, lastDays } from './time.js';
 import * as leetcode from './sources/leetcode.js';
 import * as github from './sources/github.js';
 
-export async function loadHistory() {
-  try {
-    return JSON.parse(await readFile(config.historyPath, 'utf8'));
-  } catch {
-    return { days: {} };
+const KEEP_DAYS = 120;
+
+export function newUser(chatId, name) {
+  return {
+    chatId,
+    name,
+    leetcode: null,
+    github: null,
+    goals: { leetcode: 1, github: 1 },
+    remind: [17 * 60, 21 * 60], // minutes since local midnight
+    weekly: { day: 0, time: 21 * 60 }, // Sunday 9 PM
+    tz: 330, // IST
+    paused: false,
+    sent: {}, // task key -> date key it last ran
+    days: {}, // date key -> { leetcode, problems: [{title, slug, difficulty}], github }
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export async function getUser(env, chatId) {
+  const raw = await env.DB.get(`user:${chatId}`);
+  return raw ? JSON.parse(raw) : null;
+}
+
+export async function saveUser(env, user) {
+  const keys = Object.keys(user.days).sort();
+  for (const k of keys.slice(0, Math.max(0, keys.length - KEEP_DAYS))) delete user.days[k];
+  await env.DB.put(`user:${user.chatId}`, JSON.stringify(user));
+}
+
+export async function listUserIds(env) {
+  return JSON.parse((await env.DB.get('users')) ?? '[]');
+}
+
+export async function addUserId(env, chatId) {
+  const ids = await listUserIds(env);
+  if (!ids.includes(chatId)) {
+    ids.push(chatId);
+    await env.DB.put('users', JSON.stringify(ids));
   }
 }
-
-export async function saveHistory(history) {
-  await mkdir(dirname(config.historyPath), { recursive: true });
-  const sorted = Object.fromEntries(Object.entries(history.days).sort(([a], [b]) => a.localeCompare(b)));
-  await writeFile(config.historyPath, JSON.stringify({ days: sorted }, null, 2) + '\n');
-}
-
-const emptyDay = () => ({ leetcode: 0, problems: [], github: 0, commits: 0 });
 
 /**
- * Pull fresh data for the last `n` days and merge it into history.
- * Returns { history, warnings } — a failing source becomes a warning, not a crash.
+ * Fetch fresh activity for the last `n` local days into user.days (does not save).
+ * Returns warnings; a failing source never throws.
  */
-export async function sync(n) {
-  const history = await loadHistory();
-  const keys = lastDays(n);
+export async function sync(env, user, n = 1) {
+  const today = local(user.tz).key;
+  const keys = lastDays(n, today);
   const warnings = [];
-  for (const k of keys) history.days[k] ??= emptyDay();
+  for (const k of keys) user.days[k] ??= { leetcode: 0, problems: [], github: 0 };
 
-  // Difficulty cache from what we already know.
-  const known = {};
-  for (const d of Object.values(history.days)) for (const p of d.problems ?? []) known[p.slug] = p.difficulty;
-
-  if (config.leetcodeUser) {
+  if (user.leetcode) {
     try {
-      const subs = await leetcode.getRecentAccepted(config.leetcodeUser);
+      const known = {};
+      for (const d of Object.values(user.days)) for (const p of d.problems) if (p.difficulty) known[p.slug] = p.difficulty;
+
+      const subs = await leetcode.getRecentAccepted(user.leetcode);
       for (const s of subs) {
-        const day = history.days[dayKey(s.at)];
-        if (!day || day.problems.some((p) => p.slug === s.slug)) continue; // outside window or duplicate
-        known[s.slug] ??= await leetcode.getDifficulty(s.slug).catch(() => 'Unknown');
-        day.problems.push({ title: s.title, slug: s.slug, difficulty: known[s.slug] });
+        const day = user.days[local(user.tz, s.at).key];
+        if (!day || day.problems.some((p) => p.slug === s.slug)) continue;
+        day.problems.push({ title: s.title, slug: s.slug, difficulty: known[s.slug] ?? null });
       }
-      // Union with existing data: older solves may have dropped off the 20-item list.
-      for (const k of keys) history.days[k].leetcode = history.days[k].problems.length;
+      // Fill in difficulties (capped per run to stay polite to the API).
+      let lookups = 0;
+      for (const k of keys) {
+        for (const p of user.days[k].problems) {
+          if (p.difficulty || lookups >= 6) continue;
+          p.difficulty = known[p.slug] ??= await leetcode.getDifficulty(p.slug).catch(() => null);
+          lookups++;
+        }
+        user.days[k].leetcode = user.days[k].problems.length;
+      }
     } catch (e) {
-      warnings.push(`LeetCode fetch failed (${e.message}) — showing last saved data`);
+      warnings.push(`LeetCode: ${e.message}`);
     }
   }
 
-  if (config.githubUser) {
+  if (user.github) {
     try {
       for (const k of keys) {
-        const { start, end } = dayRange(k);
-        const c = await github.getContributions(config.githubUser, config.githubToken, start, end);
-        history.days[k].github = c.total;
-        history.days[k].commits = c.commits;
+        const { start, end } = dayRange(k, user.tz);
+        user.days[k].github = await github.getContributions(user.github, env.GH_STATS_TOKEN, start, end);
       }
     } catch (e) {
-      warnings.push(`GitHub fetch failed (${e.message}) — showing last saved data`);
+      warnings.push(`GitHub: ${e.message}`);
     }
   }
-
-  await saveHistory(history);
-  return { history, warnings };
+  return warnings;
 }
 
-const met = (day, field) => (day?.[field] ?? 0) >= config.goals[field];
+/** Rough number of outbound requests a sync of n days costs. */
+export const syncCost = (user, n) => (user.leetcode ? 3 : 0) + (user.github ? n : 0);
 
-/** Current streak for a field. If today's goal isn't met yet, the streak is still alive from yesterday. */
-export function currentStreak(history, field, today = dayKey()) {
-  const keys = Object.keys(history.days).filter((k) => k <= today).sort().reverse();
+const met = (user, day, field) => (day?.[field] ?? 0) >= user.goals[field];
+
+/** Streak ending today; if today isn't done yet it still counts from yesterday. */
+export function currentStreak(user, field) {
+  let key = local(user.tz).key;
   let streak = 0;
-  let expected = today;
-  for (const k of keys) {
-    if (k !== expected) break;
-    if (met(history.days[k], field)) streak++;
-    else if (k !== today) break;
-    expected = new Date(Date.parse(`${k}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const today = key;
+  for (;;) {
+    const day = user.days[key];
+    if (met(user, day, field)) streak++;
+    else if (key !== today) break;
+    key = new Date(Date.parse(`${key}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    if (!user.days[key] && key !== today) break;
   }
   return streak;
 }
 
-export function longestStreak(history, field) {
-  const keys = Object.keys(history.days).sort();
+export function longestStreak(user, field) {
   let best = 0, run = 0, prev = null;
-  for (const k of keys) {
+  for (const k of Object.keys(user.days).sort()) {
     const consecutive = prev && Date.parse(k) - Date.parse(prev) === 86_400_000;
-    run = met(history.days[k], field) ? (consecutive ? run + 1 : 1) : 0;
+    run = met(user, user.days[k], field) ? (consecutive ? run + 1 : 1) : 0;
     best = Math.max(best, run);
     prev = k;
   }

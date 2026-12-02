@@ -1,39 +1,37 @@
-import { config, requireConfig } from './config.js';
+const api = (env, method) => `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`;
 
-const api = (method) => `https://api.telegram.org/bot${config.telegramToken}/${method}`;
-
-export async function sendMessage(html) {
-  if (config.dryRun) {
-    console.log('--- [DRY RUN] Telegram message ---\n' + html + '\n----------------------------------');
-    return;
-  }
-  requireConfig('telegramToken', 'telegramChatId');
-  const res = await fetch(api('sendMessage'), {
+export async function call(env, method, payload) {
+  const res = await fetch(api(env, method), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: config.telegramChatId,
-      text: html,
-      parse_mode: 'HTML',
-      disable_web_page_preview: true,
-    }),
+    body: JSON.stringify(payload),
   });
   const json = await res.json();
-  if (!json.ok) throw new Error(`Telegram: ${json.description}`);
+  if (!json.ok) {
+    const err = new Error(`Telegram ${method}: ${json.description}`);
+    err.code = json.error_code;
+    throw err;
+  }
+  return json.result;
 }
 
-/** Prints chat IDs of everyone who messaged the bot recently (setup helper). */
-export async function printChatIds() {
-  requireConfig('telegramToken');
-  const json = await (await fetch(api('getUpdates'))).json();
-  if (!json.ok) throw new Error(`Telegram: ${json.description}`);
-  const chats = new Map();
-  for (const u of json.result) {
-    const chat = u.message?.chat;
-    if (chat) chats.set(chat.id, chat.username || chat.first_name || chat.title);
-  }
-  if (!chats.size) console.log('No messages yet — open your bot in Telegram, send /start, then run this again.');
-  for (const [id, name] of chats) console.log(`chat_id: ${id}  (${name})`);
-}
+export const send = (env, chatId, html) =>
+  call(env, 'sendMessage', { chat_id: chatId, text: html, parse_mode: 'HTML', disable_web_page_preview: true });
 
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export const COMMANDS = [
+  ['today', "Today's progress"],
+  ['streak', 'Your current streaks'],
+  ['week', 'Weekly report right now'],
+  ['remind', 'Set reminder times, e.g. /remind 17:00 21:30'],
+  ['goal', 'Daily goal, e.g. /goal leetcode 2'],
+  ['leetcode', 'Link LeetCode username'],
+  ['github', 'Link GitHub username'],
+  ['weekly', 'Weekly report day/time, e.g. /weekly sun 21:00'],
+  ['timezone', 'Your timezone, e.g. /timezone +5:30'],
+  ['settings', 'Show your settings'],
+  ['stop', 'Pause all reminders'],
+  ['resume', 'Resume reminders'],
+  ['help', 'All commands'],
+];

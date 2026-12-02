@@ -1,71 +1,44 @@
 name: DevTrack
 
-# GitHub cron is in UTC and can run 5–20 min late.  IST = UTC + 5:30
+# Every 15 min: reply to your Telegram commands + send reminders that are due.
+# Your reminder times are set from Telegram (/remind 18:30), not here.
+# PRIVATE repo? Change to '*/30 * * * *' to stay inside the free 2,000 Actions minutes/month.
 on:
   schedule:
-    - cron: '25 11 * * *'   # ~5:00 PM IST  -> reminder (only if goal not met)
-    - cron: '25 15 * * *'   # ~9:00 PM IST  -> final reminder
-    - cron: '45 15 * * 0'   # ~9:15 PM IST Sunday -> weekly report
-    - cron: '10 18 * * *'   # ~11:40 PM IST -> save today's data
+    - cron: '*/15 * * * *'
   workflow_dispatch:
-    inputs:
-      job:
-        description: 'Job to run'
-        required: true
-        default: remind
-        type: choice
-        options: [remind, remind-final, weekly, snapshot]
 
 permissions:
-  contents: write   # to commit data/history.json
+  contents: write   # to commit data/db.json
 
 concurrency:
   group: devtrack
   cancel-in-progress: false
 
 jobs:
-  run:
+  tick:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Pick job
-        id: pick
-        run: |
-          case "${{ github.event.schedule }}" in
-            '25 11 * * *') JOB="remind" ;;
-            '25 15 * * *') JOB="remind-final" ;;
-            '45 15 * * 0') JOB="weekly" ;;
-            '10 18 * * *') JOB="snapshot" ;;
-            *)             JOB="${{ inputs.job }}" ;;
-          esac
-          echo "job=$JOB" >> "$GITHUB_OUTPUT"
-
-      - name: Run
+      - name: Run bot
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GH_STATS_TOKEN: ${{ secrets.GH_STATS_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LEETCODE_USERNAME: ${{ vars.LEETCODE_USERNAME }}
-          GITHUB_USERNAME: ${{ vars.GH_USERNAME }}
-          GOAL_LEETCODE: ${{ vars.GOAL_LEETCODE }}
-          GOAL_GITHUB: ${{ vars.GOAL_GITHUB }}
-          DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
-        run: |
-          case "${{ steps.pick.outputs.job }}" in
-            remind-final) node src/index.js remind --final ;;
-            *)            node src/index.js "${{ steps.pick.outputs.job }}" ;;
-          esac
+          ALLOWED_CHAT_IDS: ${{ vars.ALLOWED_CHAT_IDS }}
+        run: node src/run.js
 
-      # Commits are made by github-actions[bot], so they do NOT inflate your own contribution count.
-      - name: Save history
+      # Commits come from github-actions[bot], so they don't count as your contributions.
+      - name: Save data
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/history.json
-          git diff --cached --quiet || git commit -m "chore: update activity history"
-          git push
+          git add data/db.json
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: update bot data"
+          git pull --rebase && git push
