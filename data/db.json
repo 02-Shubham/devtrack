@@ -1,1 +1,6 @@
-{}
+{
+  "commandsSet": true,
+  "user:5233119257": "{\"chatId\":5233119257,\"name\":\"Shubham\",\"leetcode\":null,\"github\":null,\"goals\":{\"leetcode\":1,\"github\":1},\"remind\":[1020,1260],\"weekly\":{\"day\":0,\"time\":1260},\"tz\":330,\"paused\":false,\"sent\":{},\"days\":{},\"createdAt\":\"2026-12-02T16:12:02.884Z\"}",
+  "users": "[5233119257]",
+  "lastUpdateId": 353212477
+}
