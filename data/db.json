@@ -1,6 +1,6 @@
 {
   "commandsSet": true,
-  "user:5233119257": "{\"chatId\":5233119257,\"name\":\"Shubham\",\"leetcode\":null,\"github\":null,\"goals\":{\"leetcode\":1,\"github\":1},\"remind\":[1020,1260],\"weekly\":{\"day\":0,\"time\":1260},\"tz\":330,\"paused\":false,\"sent\":{},\"days\":{},\"createdAt\":\"2026-12-02T16:12:02.884Z\"}",
+  "user:5233119257": "{\"chatId\":5233119257,\"name\":\"Shubham\",\"leetcode\":\"02-Shubham\",\"github\":\"02-Shubham\",\"goals\":{\"leetcode\":1,\"github\":1},\"remind\":[1020,1260],\"weekly\":{\"day\":0,\"time\":1260},\"tz\":330,\"paused\":false,\"sent\":{\"r:1260\":\"2026-12-02\"},\"days\":{\"2026-11-26\":{\"leetcode\":0,\"problems\":[],\"github\":{\"total\":0,\"commits\":0}},\"2026-11-27\":{\"leetcode\":0,\"problems\":[],\"github\":{\"total\":0,\"commits\":0}},\"2026-11-28\":{\"leetcode\":0,\"problems\":[],\"github\":{\"total\":0,\"commits\":0}},\"2026-11-29\":{\"leetcode\":0,\"problems\":[],\"github\":{\"total\":0,\"commits\":0}},\"2026-11-30\":{\"leetcode\":0,\"problems\":[],\"github\":{\"total\":0,\"commits\":0}},\"2026-12-01\":{\"leetcode\":2,\"problems\":[{\"title\":\"Ugly Number III\",\"slug\":\"ugly-number-iii\",\"difficulty\":\"Medium\"},{\"title\":\"Ugly Number\",\"slug\":\"ugly-number\",\"difficulty\":\"Easy\"}],\"github\":{\"total\":2,\"commits\":1}},\"2026-12-02\":{\"leetcode\":0,\"problems\":[],\"github\":{\"total\":3,\"commits\":2}}},\"createdAt\":\"2026-12-02T16:12:02.884Z\"}",
   "users": "[5233119257]",
-  "lastUpdateId": 353212477
+  "lastUpdateId": 353212481
 }
